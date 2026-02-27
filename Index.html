@@ -1,0 +1,1190 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>GlamVault Pro | 智能多仓库美妆管理</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src='https://unpkg.com/tesseract.js@4.1.1/dist/tesseract.min.js'></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #fdf2f8 0%, #fce7f3 50%, #fae8ff 100%);
+            min-height: 100vh;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .font-serif { font-family: 'Playfair Display', serif; }
+        
+        .glass {
+            background: rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+        }
+        
+        .glass-card {
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.6);
+            box-shadow: 0 8px 32px rgba(236, 72, 153, 0.1);
+        }
+        
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+        }
+        .animate-float { animation: float 6s ease-in-out infinite; }
+        
+        @keyframes scan {
+            0% { top: 0; opacity: 0; }
+            10% { opacity: 1; }
+            90% { opacity: 1; }
+            100% { top: 100%; opacity: 0; }
+        }
+        .scan-line {
+            position: absolute;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, #ec4899, transparent);
+            box-shadow: 0 0 10px #ec4899;
+            animation: scan 2s linear infinite;
+        }
+        
+        @keyframes pulse-ring {
+            0% { transform: scale(0.8); opacity: 0.5; }
+            100% { transform: scale(1.3); opacity: 0; }
+        }
+        .pulse-ring {
+            position: absolute;
+            border: 2px solid #ec4899;
+            border-radius: 50%;
+            animation: pulse-ring 1.5s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+        
+        .camera-container {
+            position: relative;
+            overflow: hidden;
+            border-radius: 1rem;
+            background: #000;
+        }
+        
+        #camera-video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        
+        #camera-canvas {
+            display: none;
+        }
+        
+        .warehouse-btn {
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+        .warehouse-btn.active {
+            background: linear-gradient(135deg, #ec4899, #be185d);
+            color: white;
+            transform: scale(1.05);
+            box-shadow: 0 4px 15px rgba(236, 72, 153, 0.4);
+        }
+        .warehouse-btn:not(.active):hover {
+            background: rgba(255, 255, 255, 0.9);
+            transform: translateY(-2px);
+        }
+        
+        .bottom-nav {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-top: 1px solid rgba(0,0,0,0.05);
+            z-index: 50;
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+        
+        .bottom-nav-item {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 0.5rem;
+            color: #9ca3af;
+            transition: all 0.2s;
+        }
+        .bottom-nav-item.active {
+            color: #ec4899;
+        }
+        
+        .filter-btn.active {
+            background: linear-gradient(135deg, #ec4899, #be185d);
+            color: white;
+        }
+        
+        .cat-skincare { background: linear-gradient(135deg, #bfdbfe, #93c5fd); }
+        .cat-makeup { background: linear-gradient(135deg, #fbcfe8, #f9a8d4); }
+        .cat-fragrance { background: linear-gradient(135deg, #ddd6fe, #c4b5fd); }
+        .cat-haircare { background: linear-gradient(135deg, #fde68a, #fcd34d); }
+        .cat-bodycare { background: linear-gradient(135deg, #bbf7d0, #86efac); }
+        .cat-other { background: linear-gradient(135deg, #e5e7eb, #d1d5db); color: #4b5563; }
+        
+        .status-good { background: linear-gradient(135deg, #86efac, #4ade80); }
+        .status-warning { background: linear-gradient(135deg, #fde047, #facc15); }
+        .status-danger { background: linear-gradient(135deg, #fca5a5, #f87171); }
+        
+        .toast {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-100px);
+            background: rgba(0,0,0,0.85);
+            color: white;
+            padding: 12px 24px;
+            border-radius: 25px;
+            z-index: 1000;
+            opacity: 0;
+            transition: all 0.3s ease;
+            font-size: 14px;
+            backdrop-filter: blur(10px);
+        }
+        .toast.show {
+            transform: translateX(-50%) translateY(0);
+            opacity: 1;
+        }
+        
+        @media (max-width: 640px) {
+            .hide-mobile { display: none; }
+        }
+        @media (min-width: 641px) {
+            .show-mobile { display: none; }
+        }
+    </style>
+</head>
+<body class="text-gray-800 overflow-x-hidden">
+
+    <!-- Toast -->
+    <div id="toast" class="toast"></div>
+
+    <!-- Top Navigation -->
+    <nav class="glass sticky top-0 z-40 px-4 py-3">
+        <div class="max-w-7xl mx-auto flex items-center justify-between">
+            <div class="flex items-center space-x-2">
+                <div class="w-8 h-8 rounded-full bg-gradient-to-br from-pink-400 to-rose-600 flex items-center justify-center text-white text-sm animate-float">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                </div>
+                <div>
+                    <h1 class="font-serif text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-pink-600 to-rose-600">GlamVault Pro</h1>
+                    <p class="text-[10px] text-gray-500 tracking-wider">AI MULTI-WAREHOUSE</p>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-2">
+                <button onclick="openCamera()" class="bg-gradient-to-r from-pink-500 to-rose-500 text-white px-3 py-2 rounded-full shadow-lg text-sm flex items-center gap-2">
+                    <i class="fa-solid fa-camera"></i>
+                    <span class="hide-mobile">AI识别</span>
+                </button>
+                <button onclick="openManualModal()" class="bg-white text-pink-600 px-3 py-2 rounded-full shadow text-sm">
+                    <i class="fa-solid fa-plus"></i>
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Camera Modal -->
+    <div id="camera-modal" class="fixed inset-0 z-50 hidden bg-black">
+        <div class="relative h-full flex flex-col">
+            <div class="absolute top-0 left-0 right-0 z-10 p-4 flex justify-between items-center bg-gradient-to-b from-black/70 to-transparent">
+                <button onclick="closeCamera()" class="text-white p-2 rounded-full bg-white/20 backdrop-blur">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+                <div class="text-white text-sm font-medium">AI 智能识别</div>
+                <button onclick="switchCamera()" class="text-white p-2 rounded-full bg-white/20 backdrop-blur">
+                    <i class="fa-solid fa-rotate text-xl"></i>
+                </button>
+            </div>
+            
+            <div class="flex-1 relative camera-container">
+                <video id="camera-video" autoplay playsinline></video>
+                <canvas id="camera-canvas"></canvas>
+                
+                <div class="absolute inset-0 pointer-events-none">
+                    <div class="scan-line"></div>
+                    <div class="absolute inset-4 border-2 border-white/30 rounded-2xl">
+                        <div class="absolute top-0 left-0 w-8 h-8 border-t-4 border-l-4 border-pink-500 rounded-tl-lg"></div>
+                        <div class="absolute top-0 right-0 w-8 h-8 border-t-4 border-r-4 border-pink-500 rounded-tr-lg"></div>
+                        <div class="absolute bottom-0 left-0 w-8 h-8 border-b-4 border-l-4 border-pink-500 rounded-bl-lg"></div>
+                        <div class="absolute bottom-0 right-0 w-8 h-8 border-b-4 border-r-4 border-pink-500 rounded-br-lg"></div>
+                    </div>
+                    <div class="absolute bottom-20 left-0 right-0 text-center text-white/80 text-sm">
+                        对准产品标签，自动识别文字
+                    </div>
+                </div>
+            </div>
+            
+            <div class="absolute bottom-0 left-0 right-0 p-6 bg-gradient-to-t from-black/90 to-transparent">
+                <div class="flex justify-center items-center gap-8">
+                    <button onclick="toggleFlash()" class="text-white p-3 rounded-full bg-white/20 backdrop-blur">
+                        <i class="fa-solid fa-bolt text-xl" id="flash-icon"></i>
+                    </button>
+                    
+                    <button onclick="captureAndRecognize()" class="w-20 h-20 rounded-full border-4 border-white flex items-center justify-center bg-white/20 backdrop-blur relative">
+                        <div class="w-16 h-16 rounded-full bg-white"></div>
+                        <div class="pulse-ring absolute w-20 h-20"></div>
+                    </button>
+                    
+                    <button onclick="pickFromGallery()" class="text-white p-3 rounded-full bg-white/20 backdrop-blur">
+                        <i class="fa-solid fa-image text-xl"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Recognition Results Modal -->
+    <div id="recognition-modal" class="fixed inset-0 z-50 hidden overflow-y-auto bg-black/50 backdrop-blur-sm">
+        <div class="flex items-end sm:items-center justify-center min-h-screen p-0 sm:p-4">
+            <div class="bg-white w-full sm:rounded-2xl sm:max-w-lg sm:max-h-[90vh] overflow-hidden flex flex-col max-h-screen">
+                <div class="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gradient-to-r from-pink-50 to-white">
+                    <div>
+                        <h3 class="text-lg font-serif font-bold text-gray-900">识别结果</h3>
+                        <p class="text-xs text-gray-500">请核对并补充信息</p>
+                    </div>
+                    <button onclick="closeRecognitionModal()" class="text-gray-400 hover:text-gray-600">
+                        <i class="fa-solid fa-xmark text-xl"></i>
+                    </button>
+                </div>
+                
+                <div class="relative h-48 bg-gray-100 flex-shrink-0">
+                    <img id="captured-image" class="w-full h-full object-contain" src="" alt="Captured">
+                    <div class="absolute bottom-2 right-2 bg-black/70 text-white text-xs px-2 py-1 rounded-full">
+                        <i class="fa-solid fa-wand-magic-sparkles mr-1"></i>AI 识别
+                    </div>
+                </div>
+                
+                <div class="p-6 overflow-y-auto flex-1">
+                    <div class="mb-4 p-3 bg-gray-50 rounded-lg text-xs text-gray-600 max-h-24 overflow-y-auto font-mono" id="detected-text-preview">
+                        等待识别...
+                    </div>
+                    
+                    <form id="ai-product-form" class="space-y-4">
+                        <input type="hidden" name="imageData" id="image-data">
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">产品名称 <span class="text-red-500">*</span></label>
+                            <input type="text" name="name" id="ai-name" required 
+                                   class="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-pink-500 text-sm">
+                        </div>
+                        
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">品牌</label>
+                                <input type="text" name="brand" id="ai-brand" 
+                                       class="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-pink-500 text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">类别</label>
+                                <select name="category" id="ai-category" class="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-pink-500 text-sm">
+                                    <option value="skincare">护肤</option>
+                                    <option value="makeup">彩妆</option>
+                                    <option value="fragrance">香水</option>
+                                    <option value="haircare">护发</option>
+                                    <option value="bodycare">身体护理</option>
+                                    <option value="other">其他</option>
+                                </select>
+                            </div>
+                        </div>
+                        
+                        <div class="bg-amber-50 border border-amber-200 rounded-lg p-3">
+                            <div class="flex items-center justify-between mb-2">
+                                <label class="text-sm font-medium text-amber-800">识别到的日期</label>
+                                <span class="text-xs text-amber-600">点击选择</span>
+                            </div>
+                            <div class="flex flex-wrap gap-2" id="date-suggestions"></div>
+                        </div>
+                        
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">生产日期</label>
+                                <input type="date" name="mfgDate" id="ai-mfg-date" 
+                                       class="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-pink-500 text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">有效期至 <span class="text-red-500">*</span></label>
+                                <input type="date" name="expiryDate" id="ai-expiry-date" required
+                                       class="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-pink-500 text-sm">
+                            </div>
+                        </div>
+                        
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">价格 (¥)</label>
+                                <input type="number" name="price" step="0.01" 
+                                       class="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-pink-500 text-sm"
+                                       placeholder="0.00">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">存放仓库</label>
+                                <select name="warehouseId" id="ai-warehouse" class="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-pink-500 text-sm"></select>
+                            </div>
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">备注</label>
+                            <textarea name="notes" rows="2" id="ai-notes"
+                                      class="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-pink-500 text-sm"></textarea>
+                        </div>
+                    </form>
+                </div>
+                
+                <div class="p-4 border-t border-gray-100 bg-gray-50 flex gap-3">
+                    <button onclick="closeRecognitionModal()" class="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-100 transition-colors text-sm">
+                        重新拍摄
+                    </button>
+                    <button onclick="saveAIProduct()" class="flex-1 px-4 py-2 bg-gradient-to-r from-pink-500 to-rose-500 text-white rounded-lg hover:shadow-lg transition-all text-sm font-medium">
+                        确认保存
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Manual Add Modal -->
+    <div id="manual-modal" class="fixed inset-0 z-50 hidden overflow-y-auto bg-black/50 backdrop-blur-sm">
+        <div class="flex items-center justify-center min-h-screen p-4">
+            <div class="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-hidden flex flex-col">
+                <div class="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gradient-to-r from-pink-50 to-white">
+                    <h3 class="text-lg font-serif font-bold text-gray-900">手动添加</h3>
+                    <button onclick="closeManualModal()" class="text-gray-400 hover:text-gray-600">
+                        <i class="fa-solid fa-xmark text-xl"></i>
+                    </button>
+                </div>
+                
+                <div class="p-6 overflow-y-auto">
+                    <form id="manual-form" class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">产品名称 <span class="text-red-500">*</span></label>
+                            <input type="text" name="name" required class="w-full px-3 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-pink-500 text-sm">
+                        </div>
+                        
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">品牌</label>
+                                <input type="text" name="brand" class="w-full px-3 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-pink-500 text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">类别</label>
+                                <select name="category" class="w-full px-3 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-pink-500 text-sm">
+                                    <option value="skincare">护肤</option>
+                                    <option value="makeup">彩妆</option>
+                                    <option value="fragrance">香水</option>
+                                    <option value="haircare">护发</option>
+                                    <option value="bodycare">身体护理</option>
+                                    <option value="other">其他</option>
+                                </select>
+                            </div>
+                        </div>
+                        
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">价格 (¥)</label>
+                                <input type="number" name="price" step="0.01" class="w-full px-3 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-pink-500 text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">仓库</label>
+                                <select name="warehouseId" id="manual-warehouse" class="w-full px-3 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-pink-500 text-sm"></select>
+                            </div>
+                        </div>
+                        
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">开封日期</label>
+                                <input type="date" name="openDate" class="w-full px-3 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-pink-500 text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">有效期至 <span class="text-red-500">*</span></label>
+                                <input type="date" name="expiryDate" required class="w-full px-3 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-pink-500 text-sm">
+                            </div>
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">PAO (开封后保质期)</label>
+                            <select name="pao" class="w-full px-3 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-pink-500 text-sm">
+                                <option value="3">3个月</option>
+                                <option value="6">6个月</option>
+                                <option value="12" selected>12个月</option>
+                                <option value="24">24个月</option>
+                                <option value="36">36个月</option>
+                            </select>
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">备注</label>
+                            <textarea name="notes" rows="2" class="w-full px-3 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-pink-500 text-sm"></textarea>
+                        </div>
+                    </form>
+                </div>
+                
+                <div class="p-4 border-t border-gray-100 bg-gray-50 flex gap-3">
+                    <button onclick="closeManualModal()" class="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-100 text-sm">取消</button>
+                    <button onclick="saveManualProduct()" class="flex-1 px-4 py-2 bg-gradient-to-r from-pink-500 to-rose-500 text-white rounded-lg hover:shadow-lg text-sm font-medium">保存</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto px-4 pb-24 md:pb-12">
+        
+        <!-- Warehouse Selector -->
+        <div class="glass-card rounded-2xl p-4 mb-6">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-sm font-bold text-gray-700 flex items-center">
+                    <i class="fa-solid fa-warehouse mr-2 text-pink-500"></i>
+                    当前仓库: <span id="current-warehouse-name" class="ml-1 text-pink-600">默认仓库</span>
+                </h3>
+                <button onclick="openWarehouseModal()" class="text-xs text-pink-600 hover:underline">
+                    管理仓库 <i class="fa-solid fa-chevron-right text-[10px]"></i>
+                </button>
+            </div>
+            <div class="flex gap-2 overflow-x-auto pb-2" id="warehouse-quick-list"></div>
+        </div>
+
+        <!-- Quick Stats -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+            <div class="glass-card rounded-2xl p-4">
+                <p class="text-gray-500 text-xs font-medium mb-1">当前库存</p>
+                <h3 class="text-2xl font-bold text-gray-800" id="stat-total">0</h3>
+            </div>
+            <div class="glass-card rounded-2xl p-4">
+                <p class="text-gray-500 text-xs font-medium mb-1">临期预警</p>
+                <h3 class="text-2xl font-bold text-amber-600" id="stat-expiring">0</h3>
+            </div>
+            <div class="glass-card rounded-2xl p-4">
+                <p class="text-gray-500 text-xs font-medium mb-1">本月支出</p>
+                <h3 class="text-2xl font-bold text-purple-600" id="stat-spend">¥0</h3>
+            </div>
+            <div class="glass-card rounded-2xl p-4">
+                <p class="text-gray-500 text-xs font-medium mb-1">库存价值</p>
+                <h3 class="text-2xl font-bold text-emerald-600" id="stat-value">¥0</h3>
+            </div>
+        </div>
+
+        <!-- Filters -->
+        <div class="glass-card rounded-2xl p-3 mb-4">
+            <div class="flex gap-2 overflow-x-auto pb-2 no-scrollbar">
+                <button onclick="filterCategory('all')" class="filter-btn active whitespace-nowrap px-3 py-1.5 rounded-full text-xs font-medium bg-white/50 text-gray-600 transition-all" data-category="all">全部</button>
+                <button onclick="filterCategory('skincare')" class="filter-btn whitespace-nowrap px-3 py-1.5 rounded-full text-xs font-medium bg-white/50 text-gray-600 transition-all" data-category="skincare">护肤</button>
+                <button onclick="filterCategory('makeup')" class="filter-btn whitespace-nowrap px-3 py-1.5 rounded-full text-xs font-medium bg-white/50 text-gray-600 transition-all" data-category="makeup">彩妆</button>
+                <button onclick="filterCategory('fragrance')" class="filter-btn whitespace-nowrap px-3 py-1.5 rounded-full text-xs font-medium bg-white/50 text-gray-600 transition-all" data-category="fragrance">香水</button>
+                <button onclick="filterCategory('haircare')" class="filter-btn whitespace-nowrap px-3 py-1.5 rounded-full text-xs font-medium bg-white/50 text-gray-600 transition-all" data-category="haircare">护发</button>
+                <button onclick="filterCategory('bodycare')" class="filter-btn whitespace-nowrap px-3 py-1.5 rounded-full text-xs font-medium bg-white/50 text-gray-600 transition-all" data-category="bodycare">身体</button>
+                <button onclick="filterCategory('other')" class="filter-btn whitespace-nowrap px-3 py-1.5 rounded-full text-xs font-medium bg-white/50 text-gray-600 transition-all" data-category="other">其他</button>
+            </div>
+        </div>
+
+        <!-- Products Grid -->
+        <div id="products-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        
+        <!-- Empty State -->
+        <div id="empty-state" class="hidden text-center py-12">
+            <div class="w-20 h-20 mx-auto mb-4 rounded-full bg-pink-100 flex items-center justify-center text-pink-400 text-3xl">
+                <i class="fa-solid fa-box-open"></i>
+            </div>
+            <h3 class="text-base font-medium text-gray-600 mb-1">暂无产品</h3>
+            <p class="text-gray-400 text-xs">点击右下角拍照识别添加</p>
+        </div>
+    </main>
+
+    <!-- Warehouse Management Modal -->
+    <div id="warehouse-modal" class="fixed inset-0 z-50 hidden overflow-y-auto bg-black/50 backdrop-blur-sm">
+        <div class="flex items-center justify-center min-h-screen p-4">
+            <div class="bg-white rounded-2xl max-w-md w-full">
+                <div class="p-6 border-b border-gray-100 flex justify-between items-center">
+                    <h3 class="text-lg font-serif font-bold text-gray-900">仓库管理</h3>
+                    <button onclick="closeWarehouseModal()" class="text-gray-400 hover:text-gray-600">
+                        <i class="fa-solid fa-xmark text-xl"></i>
+                    </button>
+                </div>
+                
+                <div class="p-6">
+                    <div id="warehouses-list" class="space-y-3 mb-4 max-h-64 overflow-y-auto"></div>
+                    
+                    <form id="warehouse-form" class="pt-4 border-t border-gray-100">
+                        <h4 class="text-sm font-medium text-gray-700 mb-3">新建仓库</h4>
+                        <div class="flex gap-2">
+                            <input type="text" name="warehouseName" placeholder="仓库名称" required
+                                   class="flex-1 px-3 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-pink-500 text-sm">
+                            <button type="submit" class="px-4 py-2 bg-pink-500 text-white rounded-lg text-sm">创建</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bottom Navigation -->
+    <nav class="bottom-nav md:hidden">
+        <div class="flex justify-around items-center py-2">
+            <button onclick="switchTab('home')" class="bottom-nav-item active" id="mobile-nav-home">
+                <i class="fa-solid fa-home text-lg mb-1"></i>
+                <span class="text-[10px]">首页</span>
+            </button>
+            <button onclick="switchTab('stats')" class="bottom-nav-item" id="mobile-nav-stats">
+                <i class="fa-solid fa-chart-pie text-lg mb-1"></i>
+                <span class="text-[10px]">统计</span>
+            </button>
+            <div class="w-12"></div>
+            <button onclick="switchTab('warehouses')" class="bottom-nav-item" id="mobile-nav-warehouses">
+                <i class="fa-solid fa-warehouse text-lg mb-1"></i>
+                <span class="text-[10px]">仓库</span>
+            </button>
+            <button onclick="switchTab('settings')" class="bottom-nav-item" id="mobile-nav-settings">
+                <i class="fa-solid fa-gear text-lg mb-1"></i>
+                <span class="text-[10px]">设置</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- FAB -->
+    <button onclick="openCamera()" class="md:hidden fixed bottom-20 right-4 w-14 h-14 bg-gradient-to-r from-pink-500 to-rose-500 text-white rounded-full shadow-lg z-40 flex items-center justify-center text-xl">
+        <i class="fa-solid fa-camera"></i>
+    </button>
+
+    <script>
+        // Data Store
+        let warehouses = JSON.parse(localStorage.getItem('glamvault_warehouses')) || [
+            { id: 'default', name: '默认仓库', color: 'pink', createdAt: new Date().toISOString() }
+        ];
+        let products = JSON.parse(localStorage.getItem('glamvault_products')) || [];
+        let currentWarehouseId = localStorage.getItem('glamvault_current_warehouse') || 'default';
+        let currentFilter = 'all';
+        let currentStream = null;
+        let currentFacingMode = 'environment';
+
+        const categoryNames = {
+            skincare: '护肤', makeup: '彩妆', fragrance: '香水',
+            haircare: '护发', bodycare: '身体护理', other: '其他'
+        };
+
+        const brandDatabase = [
+            'SK-II', 'LANCOME', 'ESTEE LAUDER', 'DIOR', 'CHANEL', 'YSL', 'MAC', 'NARS',
+            'GIVENCHY', 'GUERLAIN', 'LA MER', 'SISLEY', 'CLARINS', 'KIEHLS', 'SHISEIDO',
+            'SKINCEUTICALS', 'LANEIGE', 'SULWHASOO', 'WHOO', 'OLAY', 'LOREAL', 'CHANDO',
+            '薇诺娜', '珀莱雅', '丸美', '雅诗兰黛', '兰蔻', '迪奥', '香奈儿', '圣罗兰',
+            '纪梵希', '娇兰', '海蓝之谜', '希思黎', '娇韵诗', '科颜氏', '资生堂'
+        ];
+
+        const categoryKeywords = {
+            skincare: ['精华', '面霜', '乳液', '水', '面膜', '眼霜', '护肤', 'essence', 'cream', 'lotion', 'serum', 'mask', 'toner'],
+            makeup: ['口红', '粉底', '眼影', '腮红', '彩妆', 'lipstick', 'foundation', 'eyeshadow', 'blush', 'mascara'],
+            fragrance: ['香水', '香氛', 'fragrance', 'perfume', 'parfum', 'cologne'],
+            haircare: ['洗发水', '护发素', '发膜', '精油', 'shampoo', 'conditioner', 'hair'],
+            bodycare: ['身体乳', '沐浴露', '护手霜', 'body', 'lotion', 'shower', 'hand cream']
+        };
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            renderWarehouseSelector();
+            updateCurrentWarehouseDisplay();
+            renderProducts();
+            updateStats();
+            updateWarehouseSelects();
+            
+            // Set default dates
+            const today = new Date().toISOString().split('T')[0];
+            const nextYear = new Date();
+            nextYear.setFullYear(nextYear.getFullYear() + 1);
+            
+            document.querySelectorAll('input[type="date"]').forEach(input => {
+                if (!input.value) {
+                    if (input.name === 'expiryDate') input.value = nextYear.toISOString().split('T')[0];
+                    else if (input.name === 'openDate') input.value = today;
+                }
+            });
+        });
+
+        // Camera Functions
+        async function openCamera() {
+            document.getElementById('camera-modal').classList.remove('hidden');
+            try {
+                const constraints = {
+                    video: { facingMode: currentFacingMode, width: { ideal: 1920 }, height: { ideal: 1080 } }
+                };
+                const stream = await navigator.mediaDevices.getUserMedia(constraints);
+                currentStream = stream;
+                document.getElementById('camera-video').srcObject = stream;
+            } catch (err) {
+                showNotification('无法访问摄像头，请检查权限', 'error');
+            }
+        }
+
+        function closeCamera() {
+            document.getElementById('camera-modal').classList.add('hidden');
+            if (currentStream) {
+                currentStream.getTracks().forEach(track => track.stop());
+                currentStream = null;
+            }
+        }
+
+        function switchCamera() {
+            currentFacingMode = currentFacingMode === 'environment' ? 'user' : 'environment';
+            closeCamera();
+            openCamera();
+        }
+
+        function toggleFlash() {
+            showNotification('请手动开启闪光灯');
+        }
+
+        function pickFromGallery() {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = 'image/*';
+            input.onchange = (e) => {
+                const file = e.target.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = (event) => processImage(event.target.result);
+                    reader.readAsDataURL(file);
+                }
+            };
+            input.click();
+        }
+
+        async function captureAndRecognize() {
+            const video = document.getElementById('camera-video');
+            const canvas = document.getElementById('camera-canvas');
+            const ctx = canvas.getContext('2d');
+            
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            ctx.drawImage(video, 0, 0);
+            
+            processImage(canvas.toDataURL('image/jpeg', 0.9));
+            closeCamera();
+        }
+
+        // AI Recognition
+        async function processImage(imageData) {
+            document.getElementById('recognition-modal').classList.remove('hidden');
+            document.getElementById('captured-image').src = imageData;
+            document.getElementById('image-data').value = imageData;
+            document.getElementById('detected-text-preview').textContent = '正在识别文字...';
+            showNotification('正在识别...');
+            
+            try {
+                const result = await Tesseract.recognize(imageData, 'chi_sim+eng', {
+                    logger: m => {
+                        if (m.status === 'recognizing text') {
+                            document.getElementById('detected-text-preview').textContent = `识别进度: ${(m.progress * 100).toFixed(0)}%`;
+                        }
+                    }
+                });
+                
+                const text = result.data.text;
+                document.getElementById('detected-text-preview').textContent = text || '未识别到文字';
+                parseRecognitionResults(text);
+                
+            } catch (error) {
+                document.getElementById('detected-text-preview').textContent = '识别失败，请手动输入';
+                showNotification('识别失败，请手动输入', 'error');
+            }
+        }
+
+        function parseRecognitionResults(text) {
+            const lines = text.split('\n').filter(line => line.trim().length > 0);
+            const fullText = text.toUpperCase();
+            
+            // Detect Brand
+            let detectedBrand = '';
+            for (const brand of brandDatabase) {
+                if (fullText.includes(brand.toUpperCase())) {
+                    detectedBrand = brand;
+                    break;
+                }
+            }
+            document.getElementById('ai-brand').value = detectedBrand;
+            
+            // Detect Product Name
+            let productName = '';
+            const nameKeywords = ['精华', '霜', '乳', '水', '液', '膏', '面膜', 'serum', 'cream', 'lotion'];
+            for (const line of lines) {
+                if (line.length > 3 && nameKeywords.some(k => line.toLowerCase().includes(k))) {
+                    productName = line.trim();
+                    break;
+                }
+            }
+            if (!productName && lines.length > 0) productName = lines[0].trim();
+            document.getElementById('ai-name').value = productName;
+            
+            // Detect Category
+            let category = 'other';
+            const textLower = text.toLowerCase();
+            for (const [cat, keywords] of Object.entries(categoryKeywords)) {
+                if (keywords.some(k => textLower.includes(k))) {
+                    category = cat;
+                    break;
+                }
+            }
+            document.getElementById('ai-category').value = category;
+            
+            // Detect Dates
+            const datePatterns = [
+                /(\d{4})[年/-](\d{1,2})[月/-](\d{1,2})/,
+                /(\d{4})(\d{2})(\d{2})/,
+                /(\d{4})\.(\d{2})\.(\d{2})/,
+                /(\d{2})\/(\d{2})\/(\d{4})/,
+                /(\d{4})-(\d{2})-(\d{2})/
+            ];
+            
+            const foundDates = [];
+            const today = new Date();
+            
+            lines.forEach(line => {
+                datePatterns.forEach(pattern => {
+                    const matches = line.match(new RegExp(pattern.source, 'g'));
+                    if (matches) {
+                        matches.forEach(match => {
+                            const parsed = parseDate(match);
+                            if (parsed && parsed > today && parsed < new Date(today.getFullYear() + 10, 0, 1)) {
+                                foundDates.push({ date: parsed, text: match, iso: parsed.toISOString().split('T')[0] });
+                            }
+                        });
+                    }
+                });
+            });
+            
+            const uniqueDates = [...new Map(foundDates.map(d => [d.iso, d])).values()].sort((a, b) => a.date - b.date);
+            
+            const dateContainer = document.getElementById('date-suggestions');
+            dateContainer.innerHTML = '';
+            
+            if (uniqueDates.length > 0) {
+                uniqueDates.slice(0, 5).forEach(date => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'px-3 py-1.5 bg-white border border-amber-300 rounded-lg text-xs text-amber-800 hover:bg-amber-100 transition-colors';
+                    btn.textContent = date.text;
+                    btn.onclick = () => selectDate(date.iso);
+                    dateContainer.appendChild(btn);
+                });
+                
+                document.getElementById('ai-expiry-date').value = uniqueDates[0].iso;
+                const mfg = new Date(uniqueDates[0].date);
+                mfg.setFullYear(mfg.getFullYear() - 3);
+                document.getElementById('ai-mfg-date').value = mfg.toISOString().split('T')[0];
+            } else {
+                dateContainer.innerHTML = '<span class="text-xs text-gray-500">未识别到有效日期</span>';
+            }
+            
+            // Extract notes
+            const noteKeywords = ['成分', '功效', '使用', 'ingredients', 'usage'];
+            const notes = lines.filter(line => noteKeywords.some(k => line.toLowerCase().includes(k))).join('\n');
+            document.getElementById('ai-notes').value = notes;
+            
+            showNotification(`识别完成！找到 ${uniqueDates.length} 个日期`);
+        }
+
+        function parseDate(dateStr) {
+            const formats = [
+                /(\d{4})[年/-](\d{1,2})[月/-](\d{1,2})/,
+                /(\d{4})(\d{2})(\d{2})/,
+                /(\d{4})\.(\d{2})\.(\d{2})/,
+                /(\d{2})\/(\d{2})\/(\d{4})/,
+                /(\d{4})-(\d{2})-(\d{2})/
+            ];
+            
+            for (const format of formats) {
+                const match = dateStr.match(format);
+                if (match) {
+                    let year = parseInt(match[1]);
+                    let month = parseInt(match[2]) - 1;
+                    let day = parseInt(match[3]);
+                    
+                    if (match[3] && match[3].length === 4) {
+                        year = parseInt(match[3]);
+                        month = parseInt(match[2]) - 1;
+                        day = parseInt(match[1]);
+                    }
+                    
+                    if (year < 100) year += 2000;
+                    
+                    const date = new Date(year, month, day);
+                    if (date.getFullYear() === year && date.getMonth() === month && date.getDate() === day) {
+                        return date;
+                    }
+                }
+            }
+            return null;
+        }
+
+        function selectDate(isoDate) {
+            document.getElementById('ai-expiry-date').value = isoDate;
+            const expiry = new Date(isoDate);
+            const mfg = new Date(expiry);
+            mfg.setFullYear(mfg.getFullYear() - 3);
+            document.getElementById('ai-mfg-date').value = mfg.toISOString().split('T')[0];
+            showNotification('已选择日期');
+        }
+
+        function closeRecognitionModal() {
+            document.getElementById('recognition-modal').classList.add('hidden');
+        }
+
+        function saveAIProduct() {
+            const form = document.getElementById('ai-product-form');
+            const formData = new FormData(form);
+            
+            const product = {
+                id: Date.now(),
+                warehouseId: formData.get('warehouseId') || 'default',
+                name: formData.get('name'),
+                brand: formData.get('brand'),
+                category: formData.get('category'),
+                price: parseFloat(formData.get('price')) || 0,
+                mfgDate: formData.get('mfgDate'),
+                expiryDate: formData.get('expiryDate'),
+                imageData: formData.get('imageData'),
+                notes: formData.get('notes'),
+                addedAt: new Date().toISOString(),
+                recognizedByAI: true
+            };
+            
+            if (!product.name || !product.expiryDate) {
+                showNotification('请填写产品名称和有效期', 'error');
+                return;
+            }
+            
+            products.unshift(product);
+            saveData();
+            closeRecognitionModal();
+            renderProducts();
+            updateStats();
+            showNotification('保存成功！');
+        }
+
+        // Manual Add Functions
+        function openManualModal() {
+            document.getElementById('manual-modal').classList.remove('hidden');
+            updateWarehouseSelects();
+        }
+
+        function closeManualModal() {
+            document.getElementById('manual-modal').classList.add('hidden');
+            document.getElementById('manual-form').reset();
+        }
+
+        function saveManualProduct() {
+            const form = document.getElementById('manual-form');
+            const formData = new FormData(form);
+            
+            const product = {
+                id: Date.now(),
+                warehouseId: formData.get('warehouseId') || 'default',
+                name: formData.get('name'),
+                brand: formData.get('brand'),
+                category: formData.get('category'),
+                price: parseFloat(formData.get('price')) || 0,
+                openDate: formData.get('openDate'),
+                expiryDate: formData.get('expiryDate'),
+                pao: parseInt(formData.get('pao')),
+                notes: formData.get('notes'),
+                addedAt: new Date().toISOString()
+            };
+            
+            if (!product.name || !product.expiryDate) {
+                showNotification('请填写必填项', 'error');
+                return;
+            }
+            
+            products.unshift(product);
+            saveData();
+            closeManualModal();
+            renderProducts();
+            updateStats();
+            showNotification('添加成功！');
+        }
+
+        // Warehouse Functions
+        function renderWarehouseSelector() {
+            const container = document.getElementById('warehouse-quick-list');
+            container.innerHTML = warehouses.map(w => `
+                <button onclick="switchWarehouse('${w.id}')" 
+                        class="warehouse-btn px-4 py-2 rounded-full text-xs font-medium whitespace-nowrap ${w.id === currentWarehouseId ? 'active' : 'bg-white/60 text-gray-600'}">
+                    <i class="fa-solid fa-warehouse mr-1"></i>${w.name}
+                </button>
+            `).join('');
+        }
+
+        function switchWarehouse(warehouseId) {
+            currentWarehouseId = warehouseId;
+            localStorage.setItem('glamvault_current_warehouse', warehouseId);
+            renderWarehouseSelector();
+            updateCurrentWarehouseDisplay();
+            renderProducts();
+            updateStats();
+            showNotification(`已切换到: ${getWarehouseName(warehouseId)}`);
+        }
+
+        function updateCurrentWarehouseDisplay() {
+            const warehouse = warehouses.find(w => w.id === currentWarehouseId);
+            document.getElementById('current-warehouse-name').textContent = warehouse ? warehouse.name : '默认仓库';
+        }
+
+        function getWarehouseName(id) {
+            const w = warehouses.find(w => w.id === id);
+            return w ? w.name : '未知仓库';
+        }
+
+        function updateWarehouseSelects() {
+            const options = warehouses.map(w => `<option value="${w.id}">${w.name}</option>`).join('');
+            document.getElementById('ai-warehouse').innerHTML = options;
+            document.getElementById('manual-warehouse').innerHTML = options;
+        }
+
+        function openWarehouseModal() {
+            document.getElementById('warehouse-modal').classList.remove('hidden');
+            renderWarehousesList();
+        }
+
+        function closeWarehouseModal() {
+            document.getElementById('warehouse-modal').classList.add('hidden');
+        }
+
+        function renderWarehousesList() {
+            const container = document.getElementById('warehouses-list');
+            container.innerHTML = warehouses.map(w => {
+                const count = products.filter(p => p.warehouseId === w.id).length;
+                const isDefault = w.id === 'default';
+                return `
+                    <div class="flex items-center justify-between p-3 rounded-lg bg-gray-50 ${w.id === currentWarehouseId ? 'ring-2 ring-pink-400' : ''}">
+                        <div>
+                            <div class="font-medium text-sm">${w.name} ${isDefault ? '<span class="text-xs bg-gray-200 px-2 py-0.5 rounded-full text-gray-600 ml-2">默认</span>' : ''}</div>
+                            <div class="text-xs text-gray-500">${count} 件产品</div>
+                        </div>
+                        ${!isDefault ? `
+                            <button onclick="deleteWarehouse('${w.id}')" class="text-gray-400 hover:text-red-500">
+                                <i class="fa-solid fa-trash text-sm"></i>
+                            </button>
+                        ` : ''}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        document.getElementById('warehouse-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const name = e.target.warehouseName.value.trim();
+            if (!name) return;
+            
+            const warehouse = {
+                id: 'wh_' + Date.now(),
+                name: name,
+                color: 'pink',
+                createdAt: new Date().toISOString()
+            };
+            
+            warehouses.push(warehouse);
+            saveData();
+            e.target.reset();
+            renderWarehouseSelector();
+            renderWarehousesList();
+            updateWarehouseSelects();
+            showNotification('仓库创建成功！');
+        });
+
+        function deleteWarehouse(warehouseId) {
+            if (warehouseId === 'default') {
+                showNotification('默认仓库不能删除', 'error');
+                return;
+            }
+            
+            const count = products.filter(p => p.warehouseId === warehouseId).length;
+            if (count > 0 && !confirm(`该仓库有 ${count} 件产品，确定删除吗？产品将被一并删除！`)) {
+                return;
+            }
+            
+            warehouses = warehouses.filter(w => w.id !== warehouseId);
+            products = products.filter(p => p.warehouseId !== warehouseId);
+            
+            if (currentWarehouseId === warehouseId) {
+                currentWarehouseId = 'default';
+                localStorage.setItem('glamvault_current_warehouse', 'default');
+            }
+            
+            saveData();
+            renderWarehouseSelector();
+            updateCurrentWarehouseDisplay();
+            renderProducts();
+            updateStats();
+            renderWarehousesList();
+            showNotification('仓库已删除');
+        });
+
+        // Product Functions
+        function renderProducts() {
+            const grid = document.getElementById('products-grid');
+            const emptyState = document.getElementById('empty-state');
+            
+            let filtered = products.filter(p => {
+                const inWarehouse = p.warehouseId === currentWarehouseId;
+                const matchesCategory = currentFilter === 'all' || p.category === currentFilter;
+                return inWarehouse && matchesCategory;
+            });
+            
+            filtered.sort((a, b) => new Date(b.addedAt) - new Date(a.addedAt));
+            
+            if (filtered.length === 0) {
+                grid.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+            
+            emptyState.classList.add('hidden');
+            grid.innerHTML = filtered.map(product => {
+                const status = getProductStatus(product);
+                const catClass = `cat-${product.category}`;
+                
+                return `
+                    <div class="glass-card rounded-2xl overflow-hidden hover:shadow-xl transition-all">
+                        <div class="h-1.5 ${catClass}"></div>
+                        <div class="p-4">
+                            <div class="flex justify-between items-start mb-2">
+                                <div class="flex-1 min-w-0 mr-2">
+                                    <span class="text-[10px] font-medium text-gray-500 uppercase block truncate">${product.brand || '未知品牌'}</span>
+                                    <h3 class="font-bold text-gray-800 text-base leading-tight mt-0.5 line-clamp-2">${product.name}</h3>
+                                </div>
+                                <div class="w-7 h-7 rounded-full ${status.class} flex items-center justify-center text-white text-xs flex-shrink-0">
+                                    <i class="fa-solid ${status.icon}"></i>
+                                </div>
+                            </div>
+                            
+                            ${product.imageData ? `
+                                <img src="${product.imageData}" class="w-full h-32 object-cover rounded-lg mb-3">
+                            ` : ''}
+                            
+                            <div class="space-y-1 mb-3 text-xs">
+                                <div class="flex justify-between">
+                                    <span class="text-gray-500">类别</span>
+                                    <span class="font-medium text-gray-700">${categoryNames[product.category]}</span>
+                                </div>
+                                <div class="flex justify-between">
+                                    <span class="text-gray-500">价格</span>
+                                    <span class="font-medium text-gray-700">¥${product.price.toFixed(2)}</span>
+                                </div>
+                                <div class="flex justify-between">
+                                    <span class="text-gray-500">到期</span>
+                                    <span class="font-medium ${status.textColor}">${formatDate(product.expiryDate)}</span>
+                                </div>
+                            </div>
+                            
+                            ${product.notes ? `<p class="text-[10px] text-gray-500 mb-3 line-clamp-2 bg-gray-50 p-2 rounded">${product.notes}</p>` : ''}
+                            
+                            <button onclick="deleteProduct(${product.id})" class="w-full py-1.5 text-xs font-medium text-gray-600 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors border border-gray-200">
+                                <i class="fa-solid fa-trash mr-1"></i>删除
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function getProductStatus(product) {
+            const today = new Date();
+            const expiry = new Date(product.expiryDate);
+            const diffDays = Math.ceil((expiry - today) / (1000 * 60 * 60 * 24));
+            
+            if (diffDays < 0) return { class: 'status-danger', icon: 'fa-circle-exclamation', text: '已过期', textColor: 'text-red-600' };
+            if (diffDays <= 30) return { class: 'status-warning', icon: 'fa-clock', text: '即将过期', textColor: 'text-amber-600' };
+            return { class: 'status-good', icon: 'fa-check', text: '良好', textColor: 'text-green-600' };
+        }
+
+        function filterCategory(category) {
+            currentFilter = category;
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                if (btn.dataset.category === category) {
+                    btn.classList.add('active');
+                    btn.classList.remove('bg-white/50', 'text-gray-600');
+                } else {
+                    btn.classList.remove('active');
+                    btn.classList.add('bg-white/50', 'text-gray-600');
+                }
+            });
+            renderProducts();
+        }
+
+        function deleteProduct(id) {
+            if (confirm('确定删除这个产品吗？')) {
+                products = products.filter(p => p.id !== id);
+                saveData();
+                renderProducts();
+                updateStats();
+                showNotification('已删除');
+            }
+        }
+
+        function updateStats() {
+            const currentProducts = products.filter(p => p.warehouseId === currentWarehouseId);
+            document.getElementById('stat-total').textContent = currentProducts.length;
+            
+            const today = new Date();
+            const expiringSoon = currentProducts.filter(p => {
+                const expiry = new Date(p.expiryDate);
+                return Math.ceil((expiry - today) / (1000 * 60 * 60 * 24)) <= 30;
+            }).length;
+            document.getElementById('stat-expiring').textContent = expiringSoon;
+            
+            const totalValue = currentProducts.reduce((sum, p) => sum + p.price, 0);
+            document.getElementById('stat-value').textContent = `¥${totalValue.toFixed(0)}`;
+            
+            const thisMonth = new Date().getMonth();
+            const thisYear = new Date().getFullYear();
+            const monthlySpend = currentProducts.filter(p => {
+                const added = new Date(p.addedAt);
+                return added.getMonth() === thisMonth && added.getFullYear() === thisYear;
+            }).reduce((sum, p) => sum + p.price, 0);
+            document.getElementById('stat-spend').textContent = `¥${monthlySpend.toFixed(0)}`;
+        }
+
+        function saveData() {
+            localStorage.setItem('glamvault_warehouses', JSON.stringify(warehouses));
+            localStorage.setItem('glamvault_products', JSON.stringify(products));
+        }
+
+        function formatDate(dateStr) {
+            if (!dateStr) return '-';
+            const d = new Date(dateStr);
+            return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
+        }
+
+        function showNotification(message, type = 'success') {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.style.background = type === 'error' ? 'rgba(239, 68, 68, 0.9)' : 'rgba(0,0,0,0.85)';
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 3000);
+        }
+
+        function switchTab(tab) {
+            showNotification('功能开发中...');
+        }
+
+        // Close modals on escape
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeCamera();
+                closeRecognitionModal();
+                closeManualModal();
+                closeWarehouseModal();
+            }
+        });
+    </script>
+</body>
+</html>
